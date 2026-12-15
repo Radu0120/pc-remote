@@ -749,7 +749,7 @@ private fun HelpSheet(visible: Boolean, onClose: () -> Unit) {
             IconBtn(Icons.x, "Close", onClose)
         }
         Column(Modifier.heightIn(max = 580.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Para("Every button and app here comes from one file on the PC: web\\config.json in the pc-remote folder. Nothing is set up in this app. Save the file and the new button shows up within a few seconds, here and on the web page.")
+            Para("Every button and app here comes from one file on the PC: config.json in the PC Remote folder (on the PC, open PC Remote → Settings → config.json). Nothing is set up in this app. Save the file and the new button shows up within a few seconds, here and on the web page.")
             HelpHead("1. Write the script")
             Para("Put a PowerShell script in the scripts folder, for example scripts\\open-steam-library.ps1. Whatever it prints is shown here as the message when it finishes.")
             HelpHead("2. Add it to config.json")
@@ -822,7 +822,7 @@ private fun Welcome(vm: MainViewModel) {
     Column(Modifier.fillMaxWidth().card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Add your PC", fontFamily = Lora, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = p.head)
         Para("PC Remote controls a Windows PC running the PC Remote server, over Tailscale. Install it on the PC first " +
-            "(the release zip's install.ps1), and keep Tailscale on, on both the PC and this phone.")
+            "(download the setup from the GitHub releases and run it), and keep Tailscale on, on both the PC and this phone.")
         AddPcForm(vm, onAdded = {}, onCancel = null)
     }
 }

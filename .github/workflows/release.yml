@@ -1,4 +1,6 @@
-# Push a tag like v1.0.0 to build the Windows zip and the Android APK and attach both to a GitHub release.
+# Push a tag like v1.0.0 to build the Windows installer and the Android APK and attach both, with SHA256SUMS.txt,
+# to a GitHub release. Installed copies update from the latest release: they look for pc-remote-setup-*.exe and
+# check it against SHA256SUMS.txt (web/server/src/update.rs), so keep those names.
 # The tag must match web/server/Cargo.toml's version and app/build.gradle.kts's versionName.
 # APK signing secrets (optional; without them the APK is signed with a throwaway debug key, so it can't be
 # updated by later releases): PCR_KEYSTORE_B64 (base64 of the .jks), PCR_KEYSTORE_PASSWORD, PCR_KEY_ALIAS, PCR_KEY_PASSWORD.
@@ -25,19 +27,17 @@ jobs:
       - name: Build the server
         run: cargo build --release --locked
         working-directory: web/server
-      - name: Make the zip
+      - name: Build the installer
         shell: pwsh
         run: |
-          $d = "pc-remote"
-          New-Item -ItemType Directory "$d/web" | Out-Null
-          Copy-Item install.ps1, README.md, LICENSE $d
-          Copy-Item scripts $d -Recurse
-          Copy-Item web/public "$d/web" -Recurse
-          Copy-Item web/config.example.json, web/install-task.ps1 "$d/web"
-          Copy-Item web/server/target/release/pc-remote.exe "$d/web"
-          Compress-Archive $d "pc-remote-${{ github.ref_name }}-windows.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { throw "choco failed" } }
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          & $iscc "/DAppVersion=$v" web/installer/pc-remote.iss
+          if ($LASTEXITCODE) { throw "ISCC failed" }
+          Copy-Item "web/installer/out/pc-remote-setup-$v.exe" .
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: '*.zip' }
+        with: { name: windows, path: 'pc-remote-setup-*.exe' }
 
   android:
     runs-on: ubuntu-latest
@@ -75,9 +75,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
+      - name: Checksums
+        run: sha256sum *.exe *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            *.zip
+            *.exe
             *.apk
+            SHA256SUMS.txt
           generate_release_notes: true

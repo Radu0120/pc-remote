@@ -4,3 +4,4 @@ web/pc-remote.exe
 web/server/target/
 web/config.json
 web/serve-routes.json
+web/installer/out/

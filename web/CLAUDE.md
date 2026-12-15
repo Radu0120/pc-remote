@@ -4,27 +4,80 @@ One page to control the PC from the phone: power (shut down, restart, lock), qui
 Steam), and find/start/stop/open the PC's localhost web apps.
 
 - PC: http://127.0.0.1:7070 — Phone (tailnet): https://<pc>.<tailnet>.ts.net/ (add to home screen)
-- Runs as the "PC Remote" scheduled task at logon (`install-task.ps1`; `-Remove` to undo).
-  Log: `logs\server.log`; each app's output: `logs\<id>.log`.
-- **Server: Rust, `server/`**. `install-task.ps1` runs `cargo build --release` (when cargo is present), then copies
-  the exe to `web\pc-remote.exe` (gitignored) and runs that copy, so rebuilding never hits a locked exe. A
-  compile error aborts before the running server is touched. `-Remove` unregisters the task. In a release zip the
-  exe is already there and nothing is built.
-  - Test next to the live one: `server\target\release\pc-remote.exe --no-serve --port 7071` (finds `web\` by
-    walking up from the exe to the folder holding `config.json` + `public\`).
-  - Why Rust: shelling out to `netstat` ×2 + `tasklist` per poll cost ~390 ms per `/api/state` and 75 MB. The
-    server asks Windows directly (`GetExtendedTcpTable`, `CreateToolhelp32Snapshot`, `server/src/win.rs`):
-    ~6 ms, 2 MB. No cache, so every poll is live.
+- **Server: Rust, `server/`**, one exe (`pc-remote.exe`) that is also the tray icon and the PC window;
+  `installer/` builds its setup. Why Rust: shelling out to `netstat` ×2 + `tasklist` per poll cost ~390 ms per `/api/state` and 75 MB.
+  The server asks Windows directly (`GetExtendedTcpTable`, `CreateToolhelp32Snapshot`, `server/src/win.rs`):
+  ~6 ms, 3 MB private. No cache, so every poll is live.
 - `name` in the config overrides the PC name shown everywhere (`pc_name`; default the Windows computer name).
-- Config: `config.json` (gitignored; `config.example.json` is the template; apps + actions), hot-reloaded: `App::cfg()` re-reads it when its mtime changes, so a
-  saved edit shows up on the next poll. A broken edit is logged and the old config kept. `port`, `tailnetHost`
-  and the `remote: "serve"` routes still apply only at startup: re-run `install-task.ps1` for those.
-- `public/index.html` is the whole UI (no build). It polls `GET /api/state`.
+- Config: `config.json` in the data folder (`config.example.json` here is the template, written on first start;
+  apps + actions), hot-reloaded: `App::cfg()` re-reads it when its mtime changes, so a saved edit shows up on the
+  next poll. A broken edit is logged and the old config kept. Only `port` needs a restart; `tailnetHost` and the
+  `remote: "serve"` routes are re-checked every 20 s (`watch_tailscale`).
+- `public/index.html` is the whole page (no build). It polls `GET /api/state`. The files in `public/` are embedded
+  (`server/src/assets.rs`); a debug build reads them from disk, so page edits need no rebuild. Extra files in the
+  data folder's `public\` (e.g. `pc-remote.apk`) are served first.
+
+## The exe: roles, install, update, data (`server/src/main.rs`)
+
+- Installing is the Inno Setup installer's job (`installer/pc-remote.iss`, AppId `{22d827cc-…}`): per user
+  (`PrivilegesRequired=lowest`), the user picks the folder (default `{autopf}` = `%LOCALAPPDATA%\Programs\PC
+  Remote`; this PC: `D:\Apps\PC Remote`), Start menu entry, Installed apps entry, `unins000.exe`. Why not MSI:
+  a self-updating exe fights MSI's file tracking (Repair restores the old exe, the listed version goes stale),
+  and a per-user MSI with a folder page is awkward in WiX. An MSI only makes sense for GPO/Intune.
+  - Before copying, `PrepareToInstall` runs `{app}\pc-remote.exe --quit` (`CloseApplications=no`). Careful:
+    that runs the OLD exe. A pre-installer build (the self-installing one, never released) doesn't know
+    `--quit` and self-installs to AppData instead; that happened once while migrating this PC.
+  - The "Start with Windows" task (first install only) runs `--autostart on`. A silent install is an update and
+    starts the app again (`/NOSTART=1` skips that, for testing). Uninstall runs `--cleanup` first.
+  - Testing the installer next to the live copy: `/VERYSILENT /NOSTART=1 /DIR=<scratch>`. It shares the AppId,
+    so it takes over the Installed apps entry and Start menu shortcut; an empty `/TASKS=` does NOT deselect the
+    autostart task (it repointed the Run value once). Reinstall the real one afterwards.
+  - Build: `ISCC.exe /DAppVersion=x.y.z installer\pc-remote.iss` → `installer\out\` (gitignored). Here:
+    `D:\Apps\Inno Setup 6\ISCC.exe`; CI uses the runner's copy or choco.
+- Data folder = the exe's folder (`install::exe_dir`), or `--data`. A bare exe anywhere runs as a portable
+  copy (no uninstaller → no update checks, no Uninstall button).
+- Updates (`update.rs`): GitHub `releases/latest` via System32 `curl.exe` (no TLS crate), env `PCR_UPDATE_API`
+  overrides the URL for tests. Asset `pc-remote-setup-*.exe` + `SHA256SUMS.txt` (`sha2` crate); then runs the
+  setup `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=<exe dir>`. The tray process checks 60 s after
+  start, then daily, only for installed copies; it asks once per version (No → HKCU `Software\PC Remote`
+  "SkipVersion"), "CheckUpdates"="0" turns it off (Settings toggle). `--update` = Settings → Check now (checks
+  and installs without asking again; message boxes report the outcome). While the repo is private the API
+  answers 404 and nothing happens. The checksum guards against corruption, not a compromised release.
+  - Tested end to end with a fake release: `python -m http.server` serving a `latest.json` +
+    setup + sums from `E:\Scratch\pc-remote\update\srv`, then `PCR_UPDATE_API=… pc-remote.exe --update`.
+- Start with Windows: HKCU Run value "PC Remote" = `"<exe>" --background`, owned by the app (`--autostart`,
+  Settings toggle). `--cleanup` removes it only if it points at this exe.
+- The installed copy: server + tray, and opens the window. `--background` = same without the window (the HKCU
+  Run value "PC Remote" = start with Windows). Already running → it just opens the window.
+- `--ui` = the window only, a separate process (egui/glow, `ui.rs`), so the resident part stays ~3 MB private;
+  the window costs ~260 MB (mostly the GL driver) while open. Closing it leaves the tray. Tray Quit asks first
+  (the phone loses the PC).
+- `--cleanup` (the uninstaller): stops it, unpublishes its serve routes, removes its Run value, HKCU
+  `Software\PC Remote` and unchanged built-in scripts. The uninstaller then deletes logs\, serve-routes.json and
+  the exe. config.json and the user's scripts stay.
+- Data folder = install folder: config.json, scripts\ (the built-in five are rewritten from the exe at each
+  start when they differ, so edits to those are lost: users make their own scripts), logs\, serve-routes.json.
+- Single instance per data folder: named mutexes `Local\PCRemote-<fnv(data dir)>-server/-window`, and a quit
+  event `-quit` (`sys.rs`).
+- Test copy next to the live one (no Run value, no update checks): `pc-remote.exe --data <folder> --port 7071
+  --no-serve`. Use `E:\Scratch\pc-remote\desktop\data`.
+- Tailnet name: from `tailscale status --json` (`tailscale.rs`), every 20 s; `tailnetHost` in config overrides.
+- `/api/local/status` (direct loopback only, for the window): version, port, tailnetHost, serve {ok, message},
+  clients [{ip, agoMs, canControl}] (every non-local `/api/` caller is recorded).
+- `build.rs` writes the icon/version/manifest `.res` by hand (no rc.exe/Windows SDK here) and links it.
+- The window is not a third remote: no power/quit buttons. It's setup and status (Overview checklist with fix
+  buttons, QR; Devices with a Can-control switch per tailnet peer → `allowControl`; Apps start/stop/open;
+  Settings: start with Windows, PC name, files, updates, uninstall). It writes config.json itself (`edit_config`, key
+  order kept, short scalar arrays inline). Same Bookshelf rose palette and fonts as the app and page.
+- Mouse-wheel scrolling is eased by the window itself (`Wheel` in `ui.rs`, via `raw_input_hook`): egui moves a
+  notch into place in ~0.1 s, which felt jagged. Notches become a Start/Move…/End touch sequence of point
+  deltas (touch mode, so egui doesn't smooth them again); End goes out a frame after the last step, since
+  End clears egui's pending delta. Touchpad deltas (< 8 points) pass through untouched.
 
 ## Actions (power / quit / command buttons)
 
-Each entry in `actions` runs a fixed `../scripts/<script>` with fixed `args` (no user input reaches the
-command line). Fields are on the `ActionDef` type in `server/src/main.rs`.
+Each entry in `actions` runs a fixed `scripts\<script>` from the data folder with fixed `args` (no user input reaches the
+command line). Fields are on the `ActionDef` type in `server/src/server.rs`.
 
 - To add "quit X": `"script": "quit-app.ps1", "args": ["-Name", "X"], "process": "X.exe", "kind": "quit"`.
   `process` drives the running dot and greys the tile out when X isn't running.
@@ -40,7 +93,7 @@ command line). Fields are on the `ActionDef` type in `server/src/main.rs`.
 
 ## Adding an app
 
-Fields are documented on the `AppDef` type in `server/src/main.rs`. Things that matter:
+Fields are documented on the `AppDef` type in `server/src/server.rs`. Things that matter:
 
 - `port` is the whole health check: "running" = something listens there.
 - `process` (image name) limits Stop to listeners with that name. Set it, so a wrong port never kills a stranger.
@@ -84,14 +137,13 @@ Other people's devices on the same tailnet (e.g. family sharing one Tailscale lo
   in as owner (the app may then move it to a cookie). Added only for `allowControl` devices, because other
   tailnet devices can read `/api/state` too.
 - Serve config: the server publishes 443 (itself) and each `remote: "serve"` app on port + `servePortOffset`
-  with `tailscale serve --bg --https=<port>`. It remembers the ports it published in `serve-routes.json` (in `web\`) and turns off only those that are no longer wanted. It never runs `tailscale serve reset`,
+  with `tailscale serve --bg --https=<port>`. It remembers the ports it published in `serve-routes.json` (in the data folder) and turns off only those that are no longer wanted. It never runs `tailscale serve reset`,
   so a user's own routes survive, except that an existing route on 443 is replaced (README says so).
 
 ## Known behaviour
 
-- `Stop-ScheduledTask` ends conhost but not the server child; `install-task.ps1` kills it explicitly.
-- The task still runs the server under `conhost --headless`: the server is a console program, and its helpers
-  (taskkill, powershell, tailscale) are also started with `CREATE_NO_WINDOW`, so nothing flashes on screen.
+- The release exe is a GUI-subsystem program (no console); its helpers (taskkill, powershell, tailscale) are
+  started with `CREATE_NO_WINDOW`, so nothing flashes on screen.
 - `"hide"` uses `show_window(SW_HIDE)` (stable in Rust 1.100), which hides GUI windows too. Apps start with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`; a thread per launch waits for
   the exit code (for the starting/failed state).
 - Apps are spawned detached, so restarting the server leaves them running.
@@ -117,7 +169,7 @@ the CPU/Memory stats on control devices; `#processes` history entry so phone Bac
 ## Connect a phone (QR) and the app banner
 
 `GET /api/connect` (any allowed device) → `{url: "https://<tailnetHost>/", name: <hostname>, svg}`, the QR as
-SVG (`qrcode` crate, svg feature only); 404 when `tailnetHost` is empty. The page's QR button (hero, hidden on
+SVG (`qrcode` crate, svg feature only); 404 while the tailnet name is unknown. The page's QR button (hero, hidden on
 Android) shows it. A phone camera opens the page; on Android a dismissable banner ("Open in PC Remote",
 localStorage `pcr-hide-app-banner`, not on localhost) fires
 `intent://add?url=…&name=…#Intent;scheme=pcremote;package=com.radu0120.pcremote;end`, and the app asks before

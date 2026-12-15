@@ -9,7 +9,7 @@ A native Jetpack Compose client of the PC's `/api` (served by `web/server`). Rep
   personal builds install over older ones). `pcremote.defaultUrl=https://<pc>.<tailnet>.ts.net` in `local.properties`
   preloads a PC. A debug Compose build is much slower: don't judge speed from it.
 - Install over USB: `adb install -r build/outputs/apk/release/pc-remote-release.apk`
-  Without USB: copy the APK to `../web/public/pc-remote.apk` (gitignored) and open
+  Without USB: copy the APK to `<install folder>\public\pc-remote.apk` (this PC: `D:\Apps\PC Remote`) and open
   https://<pc>.<tailnet>.ts.net/pc-remote.apk on the phone.
 - Toolchain: AGP 9.2.1 (compiles Kotlin itself, no kotlin.android plugin), Gradle 9.4.1, Kotlin compose plugin
   2.4.0, compose-bom 2026.12.00. Compose 1.13 needs compileSdk 37.1 (`platforms;android-37.1`) and AGP ≥ 9.1.
@@ -39,7 +39,7 @@ A native Jetpack Compose client of the PC's `/api` (served by `web/server`). Rep
   - Processes view: polls `/api/processes` every 2.5 s while open (`MainViewModel.openProcesses`), sorts by
     memory or CPU, explains the gap between the listed total and "used", quits by name via a confirm sheet;
     protected rows are dimmed with the server's reason. See `web/CLAUDE.md` "Processes" for the safety rules.
-  - Help sheet: how to add buttons/apps via `web\config.json`. Keep it in step with the config schema.
+  - Help sheet: how to add buttons/apps via `config.json` (in the PC Remote install folder). Keep it in step with the config schema.
     Title row with the X stays fixed above the scrolling body. Says "agent", not a specific product.
   - Settings sheet (sliders icon): PC list (switch, remove, add by address or via the PC page's QR), four
     themes (`Themes` in Theme.kt: rose = Bookshelf, sage, slate, plum; each a light+dark Palette) and
@@ -53,7 +53,7 @@ A native Jetpack Compose client of the PC's `/api` (served by `web/server`). Rep
 
 The web page (`web/public/index.html`) stays (other people's devices on the same tailnet, the PC itself, any browser), so **a UI feature now
 has to be built twice**. To keep that rare, the app is data-driven: apps, actions, groups, icons, confirm style,
-tones and hints all come from `/api/state` (i.e. `web/config.json`). Adding an app or a script button needs only
+tones and hints all come from `/api/state` (i.e. the PC's `config.json`). Adding an app or a script button needs only
 config. Only a new *kind* of UI element needs a change in both `index.html` and `ui/Screen.kt`.
 
 ## Ideas
