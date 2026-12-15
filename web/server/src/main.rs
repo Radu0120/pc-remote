@@ -104,6 +104,9 @@ struct ActionDef {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Config {
+    /// Display name for the PC (page, app, QR). Empty = the Windows computer name.
+    #[serde(default)]
+    name: String,
     #[serde(default = "default_port")]
     port: u16,
     /// The PC's MagicDNS name (install.ps1 fills it in). Used for links, the Host check and the connect QR.
@@ -119,6 +122,11 @@ struct Config {
     actions: Vec<ActionDef>,
 }
 fn default_port() -> u16 { 7070 }
+
+fn pc_name(cfg: &Config) -> String {
+    let n = cfg.name.trim();
+    if n.is_empty() { win::hostname() } else { n.to_string() }
+}
 fn default_offset() -> u16 { 10000 }
 
 // ---------- logging ----------
@@ -234,7 +242,7 @@ fn system(app: &App) -> Value {
     *last = (idle, all);
     let cpu = if d_all > 0 { Some(((d_all - d_idle.min(d_all)) as f64 / d_all as f64 * 100.0).round() as u64) } else { None };
     let (used, total) = win::memory();
-    json!({ "host": win::hostname(), "cpu": cpu, "memUsed": used, "memTotal": total, "uptimeSec": win::uptime_sec() })
+    json!({ "host": pc_name(&app.cfg()), "cpu": cpu, "memUsed": used, "memTotal": total, "uptimeSec": win::uptime_sec() })
 }
 
 // ---------- start / stop apps ----------
@@ -668,7 +676,7 @@ async fn handle(app: Arc<App>, method: Method, uri: Uri, headers: HeaderMap) -> 
         let svg = qrcode::QrCode::new(url.as_bytes()).map(|q| q.render::<qrcode::render::svg::Color>()
             .min_dimensions(220, 220).quiet_zone(true).dark_color(qrcode::render::svg::Color("#2f2720"))
             .light_color(qrcode::render::svg::Color("#ffffff")).build()).unwrap_or_default();
-        return json_res(200, json!({ "url": url, "name": win::hostname(), "svg": svg }));
+        return json_res(200, json!({ "url": url, "name": pc_name(&cfg), "svg": svg }));
     }
 
     if path == "/api/processes" && method == Method::GET {

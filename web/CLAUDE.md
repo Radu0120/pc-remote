@@ -15,6 +15,7 @@ Steam), and find/start/stop/open the PC's localhost web apps.
   - Why Rust: shelling out to `netstat` ×2 + `tasklist` per poll cost ~390 ms per `/api/state` and 75 MB. The
     server asks Windows directly (`GetExtendedTcpTable`, `CreateToolhelp32Snapshot`, `server/src/win.rs`):
     ~6 ms, 2 MB. No cache, so every poll is live.
+- `name` in the config overrides the PC name shown everywhere (`pc_name`; default the Windows computer name).
 - Config: `config.json` (gitignored; `config.example.json` is the template; apps + actions), hot-reloaded: `App::cfg()` re-reads it when its mtime changes, so a
   saved edit shows up on the next poll. A broken edit is logged and the old config kept. `port`, `tailnetHost`
   and the `remote: "serve"` routes still apply only at startup: re-run `install-task.ps1` for those.

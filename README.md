@@ -1,54 +1,108 @@
 # PC Remote
 
-Control a Windows PC from your phone over Tailscale. A small Rust server runs on the PC, listens on localhost only, and publishes itself on your tailnet with `tailscale serve`. You use it from a web page (any browser) or from a native Android app. You can shut down, restart or lock the PC, quit programs, run your own PowerShell scripts, and start, stop and open the PC's local web apps, all without opening a port to the internet.
+Control your Windows PC from your phone, privately, over [Tailscale](https://tailscale.com/).
 
-<!-- screenshots: docs/screenshots/*.png -->
+Shut it down, restart or lock it; quit programs that are hogging memory; run your own PowerShell scripts with one tap; start, stop and open the web apps your PC hosts on localhost. Use it from a native Android app or from a web page in any browser. Nothing is opened to the internet: only devices on your own tailnet can reach it, and only the ones you pick can press buttons.
+
+<p align="center">
+  <img src="docs/screenshots/app-dark.png" width="250" alt="The Android app in dark mode: PC name, CPU and memory, power buttons, quit-app tiles, commands and apps">
+  &nbsp;
+  <img src="docs/screenshots/app-light.png" width="250" alt="The Android app with the Sage theme in light mode">
+  &nbsp;
+  <img src="docs/screenshots/app-settings.png" width="250" alt="The app's settings: a list of PCs to switch between, four colour themes, and System, Light or Dark">
+</p>
+<p align="center"><sub>The Android app: dark, the Sage theme in light, and settings (several PCs, four themes).</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/web-light.png" width="250" alt="The PC Remote page in a phone browser, light mode">
+  &nbsp;
+  <img src="docs/screenshots/web-dark.png" width="250" alt="The same page in dark mode">
+</p>
+<p align="center"><sub>The web page in a phone browser, light and dark. Same buttons, one theme, one PC.</sub></p>
 
 ## Features
 
-- CPU and memory stats for the PC. Tap them to open a Processes view: sort by memory or CPU, quit a program. System-critical processes are listed but cannot be quit.
-- Power: shut down and restart (with a 60 second countdown you can cancel from the phone) and lock.
-- "Quit apps" tiles for programs you want to close with one tap, for example Discord or Steam. Each tile shows whether the program is running.
-- "Commands": buttons that run a PowerShell script from the `scripts/` folder.
-- Apps: a list of the PC's localhost web apps, with Start, Stop, Open and a log view. An app can also be exposed on your tailnet.
-- Everything above (buttons, apps) comes from one file, `web/config.json`. Saved edits are picked up within a few seconds.
-- The Android app supports several PCs, four colour themes and light/dark. Add a PC by scanning the QR code shown on the PC's page, or by typing its tailnet name.
+- **PC at a glance**: name, uptime, CPU and memory. Tap CPU or Memory for a **Processes** view: sort by memory or CPU and quit a program. Windows' own processes are listed but can't be quit.
+- **Power**: shut down and restart, with a 60-second countdown you can cancel from the phone, and lock.
+- **Quit apps**: one-tap tiles for programs you often close (Discord, Steam, …). Each tile shows whether the program is running.
+- **Commands**: your own buttons, each running a PowerShell script from `scripts\`.
+- **Apps**: the PC's localhost web apps with Start, Stop, Open and their log. An app can also be reached from the phone over HTTPS.
+- **One config file**: every button and app lives in `web\config.json`. Save it and the change shows up within seconds, with no restart.
+- **The Android app** handles several PCs, four colour themes and light/dark mode. To add a PC, scan the QR code on its page with the phone's camera.
+
+## How it works
+
+```
+ Phone (Tailscale on)                         Windows PC
+ ┌─────────────────┐   HTTPS over your     ┌──────────────────────────────────────────┐
+ │ Android app     │   tailnet (WireGuard) │ tailscale serve  :443                    │
+ │   or            │ ────────────────────► │      │  adds X-Forwarded-For: <phone IP> │
+ │ browser page    │                       │      ▼                                   │
+ └─────────────────┘                       │ pc-remote.exe   127.0.0.1:7070           │
+                                           │   /api/state, /api/processes, …          │
+                                           │   runs scripts\*.ps1, starts/stops apps  │
+                                           └──────────────────────────────────────────┘
+```
+
+- **The server** is a small Rust program (`web\server`, about 2 MB of memory) that runs as a scheduled task when you log on, as your own user and without admin rights. It listens on `127.0.0.1` only.
+- **Getting it onto the tailnet**: when it starts, the server runs `tailscale serve`, which publishes it at `https://<pc>.<tailnet>.ts.net/` with a real certificate. Tailscale handles encryption and device identity; the server never sees the internet.
+- **Who may do what**: every request through `tailscale serve` carries the caller's tailnet IP. Devices listed in `allowControl` (and the PC itself) can press buttons; every other tailnet device gets a view-only page.
+- **What a button does**: it runs a fixed script from `scripts\` with fixed arguments, taken from `config.json`. Nothing a request sends ever reaches a command line.
+- **Two front ends**: the web page (`web\public\index.html`, plain HTML, no build step) and the Android app (`app\`, Jetpack Compose) both poll `GET /api/state` every few seconds. Both are drawn entirely from that state, so a new button or app only needs config.
 
 ## Requirements
 
-- A Windows 10 or 11 PC with [Tailscale](https://tailscale.com/) installed and logged in. HTTPS must be enabled for your tailnet (admin console, DNS page) because `tailscale serve` uses a real certificate.
-- A phone on the same tailnet. Android for the app; anything with a browser for the web page.
-- To build from source: Rust (cargo) for the server; JDK 21 and the Android SDK for the app.
+- Windows 10 or 11 with Tailscale installed and logged in. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and **HTTPS Certificates**; `tailscale serve` needs both.
+- A phone on the same tailnet with Tailscale on. The app is Android 8 or newer; any phone browser works for the page.
 
 ## Install
 
-### The PC
+### 1. On the PC
 
-1. Download `pc-remote-v<version>-windows.zip` from the [Releases page](https://github.com/Radu0120/pc-remote/releases) and unzip it anywhere, for example `%LOCALAPPDATA%\PC Remote`. It contains `install.ps1`, `web\` (`pc-remote.exe`, `public\`, `config.example.json`, `install-task.ps1`) and `scripts\`.
-2. In that folder, run:
+1. Download `pc-remote-v<version>-windows.zip` from [Releases](https://github.com/Radu0120/pc-remote/releases) and unzip it somewhere it can stay, for example `%LOCALAPPDATA%\PC Remote`.
+2. Open PowerShell in that folder and run:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File install.ps1
    ```
 
-   The script checks that Tailscale is installed and logged in, creates `web\config.json` from `config.example.json` with the PC's tailnet name filled in, asks which of your tailnet devices may control the PC (this fills `allowControl`), registers the "PC Remote" scheduled task (it starts at logon, with no window) and opens the page.
+   The installer:
+   - checks that Tailscale is installed, connected, and has HTTPS certificates on;
+   - creates `web\config.json` from the template and fills in the PC's tailnet name;
+   - lists your tailnet devices and asks which may **control** the PC (all others can only look). Pick your phone;
+   - registers and starts the "PC Remote" scheduled task, then opens the page at `http://127.0.0.1:7070`.
 
-   To install from source instead, clone the repository and run the same command. If `cargo` is present, `install.ps1` builds `web\server` automatically.
+   To skip the question, use `install.ps1 -Allow "my-phone"` (tailnet device names, comma-separated). To change the list later, run `install.ps1 -Reconfigure`.
 
-3. To uninstall, run `web\install-task.ps1 -Remove`.
+Windows SmartScreen may warn about `pc-remote.exe` the first time, because the exe isn't code-signed.
 
-On first start the server publishes itself with `tailscale serve` on port 443 of the PC's tailnet name, and publishes apps that have `"remote": "serve"` on their port plus 10000. It only removes or replaces routes it created itself. If you already serve something else on port 443 of this PC, **it will be replaced**.
+### 2. On the phone
 
-The page is at `http://127.0.0.1:7070` on the PC and at `https://<pc>.<tailnet>.ts.net/` on the tailnet.
+- **Android app (recommended)**: install `pc-remote-v<version>.apk` from the same release (Android asks you to allow installs from your browser). On the PC's page, click the QR button, scan the code with the phone's camera and tap **Open in PC Remote**. The app asks before adding the PC. You can also type the PC's address, `<pc>.<tailnet>.ts.net`, under **Add your PC**.
+- **Browser only**: open `https://<pc>.<tailnet>.ts.net/` and add it to your home screen.
 
-### The phone
+### Updating
 
-Make sure Tailscale is on, then either:
+Run `web\install-task.ps1 -Remove` to stop the server, unzip the new release over the old folder, then run `install.ps1` again. Your `web\config.json` isn't in the zip, so it's kept. The app updates in place from a newer APK.
 
-- Install the APK from the same release (allow installing from your browser when Android asks), open the app and choose "Add your PC". Scan the QR code from the PC page's QR button with the phone's camera and tap "Open in PC Remote", or type the PC's tailnet name.
-- Or just open `https://<pc>.<tailnet>.ts.net/` in the phone's browser and add it to the home screen.
+### Uninstalling
 
-The app asks before it adds a PC it was handed through a `pcremote://` link.
+`web\install-task.ps1 -Remove` stops the server and removes the scheduled task. Then turn off its Tailscale routes (`tailscale serve status` lists them; `tailscale serve --https=443 off`) and delete the folder.
+
+### From source
+
+Clone the repository and run `install.ps1` the same way. It needs Rust (`cargo`), since `web\install-task.ps1` builds `web\server` and installs the result. Re-run `web\install-task.ps1` after changing the Rust code.
+
+## Good to know
+
+- **It takes over port 443 of the PC's tailnet name.** If you already serve something else there with `tailscale serve`, it's replaced. Other routes are left alone: the server records the ports it publishes (`web\serve-routes.json`) and only ever turns those off.
+- **"Tailnet only" doesn't mean "only you".** Everyone on your tailnet can open the page and see the PC's name, uptime, load and app list. That includes family members who share your Tailscale login and devices shared in from other tailnets. Only `allowControl` devices can act. To hide the page from the others too, add a [Tailscale access rule](https://tailscale.com/kb/1018/acls) that lets only your devices reach this PC's port 443.
+- **Never turn on Tailscale Funnel for this PC's port 443.** Funnel would put the page on the public internet. Visitors would be view-only, but anyone could see your PC's state.
+- **Shutdown always waits 60 seconds.** The page and the app show a countdown with **Cancel**. There's no Sleep button on purpose: a sleeping PC can't be woken from the phone.
+- **Apps you start from PC Remote keep running** when the server restarts or is removed, because they're started detached.
+- **Config changes apply on the next poll**, except `port`, `tailnetHost` and `"remote": "serve"` routes, which need `web\install-task.ps1` to be re-run.
+- **Logs**: `web\logs\server.log` for the server, `web\logs\<app id>.log` for each app's output.
+- **The Android app needs Tailscale on.** If it says "Can't reach the PC", check that Tailscale is connected on the phone and that the PC is awake.
 
 ## Configuration
 
@@ -58,6 +112,7 @@ Top-level fields:
 
 | Field | Meaning |
 |---|---|
+| `name` | Name shown for the PC on the page, in the app and in the QR link. Empty = the Windows computer name. |
 | `port` | Port the server listens on, on 127.0.0.1. Default 7070. |
 | `tailnetHost` | The PC's tailnet name, `<pc>.<tailnet>.ts.net`. Used for links and the QR code. Empty disables the QR. |
 | `servePortOffset` | Added to an app's port to get its tailnet HTTPS port when `"remote": "serve"`. Default 10000. |
@@ -150,13 +205,17 @@ Start the real program, not a wrapper that launches it and exits, so that Stop c
 
 ## Security
 
-- The server binds to 127.0.0.1 only. The only way in from another machine is `tailscale serve` on your own tailnet; nothing is opened to the internet.
-- "Tailnet only" does not mean "only you". Other people's devices on the same tailnet (for example a family member who shares your Tailscale login) can reach the page. Every tailnet device can view the page and the stats. Only devices whose Tailscale IPs are in `allowControl` (plus the PC itself) can press buttons, start or stop apps, or see the process list. The server identifies the caller by the last `X-Forwarded-For` entry, which `tailscale serve` sets to the real tailnet IP.
-- Every POST needs an `X-PC-Remote` header, which forces a CORS preflight that is never approved, so other websites cannot make your browser post to the server. Requests with an unexpected `Host` header get 421 (DNS rebinding).
-- Scripts are fixed files with fixed arguments. Nothing from a request reaches a command line.
-- Quitting a process is by PID, within the server's own Windows session. It never touches core Windows processes, the shell, or PC Remote and Tailscale themselves.
-- Shutdown and restart always run with a 60 second delay so there is time to cancel.
-- Be careful with an app's `remote` setting. `"serve"` publishes the app over HTTPS on the tailnet, and every request then reaches the app from 127.0.0.1, which defeats apps that trust loopback traffic as "local". Use it only for apps that have their own login, or that can tell serve traffic apart (it adds `X-Forwarded-For`). `"direct"` links to `http://<pc>:<port>` and is only for apps that listen on 0.0.0.0 with their own auth. Leave `remote` out if unsure.
+- **Reachable only over Tailscale.** The server binds to `127.0.0.1`; the only way in from another machine is `tailscale serve` on your own tailnet.
+- **Who can act.** The server identifies the caller by the **last** `X-Forwarded-For` entry, which `tailscale serve` sets to the real tailnet IP; earlier entries can be forged and are ignored. Only `allowControl` IPs and the PC itself can run actions, start or stop apps, or see the process list.
+- **No cross-site requests.** Every POST needs an `X-PC-Remote` header, which forces a CORS preflight that is never approved, so other websites can't make your browser press buttons. Requests with an unexpected `Host` header get `421` (DNS rebinding).
+- **No input reaches a shell.** Scripts are fixed files with fixed arguments. Quitting a process goes by PID, only within the server's own Windows session, and never touches core Windows processes, the shell, or PC Remote and Tailscale themselves.
+- **Least privilege.** The scheduled task runs as you, not elevated.
+- **The app asks before adding a PC** it was handed through a `pcremote://` link, so a web page can't silently point it somewhere else.
+- **Programs on the PC count as local.** A request to `127.0.0.1:7070` without `X-Forwarded-For` comes from the PC itself and has full access. Anything running as you could already do what PC Remote does, but keep it in mind if a local web app can be made to fetch arbitrary URLs: `/api/state` includes the login links built from `keyFile`.
+- **Careful with an app's `remote` setting.** `"serve"` publishes the app over HTTPS on the tailnet, and every request then reaches the app **from 127.0.0.1**, which defeats apps that trust loopback traffic. Use it only for apps with their own login, or apps that treat requests carrying `X-Forwarded-For` as remote. `"direct"` links to `http://<pc>:<port>` and is only for apps that listen on all interfaces with their own auth. If unsure, leave `remote` out.
+- **Releases.** The APK is signed with a release key held in GitHub secrets. The workflow runs only on tags pushed by the owner, never on pull requests.
+
+Found a security problem? Please open a private [security advisory](https://github.com/Radu0120/pc-remote/security/advisories/new) instead of a public issue.
 
 ## Building from source
 

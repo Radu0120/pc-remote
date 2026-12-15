@@ -1,4 +1,5 @@
 {
+  "name": "",
   "port": 7070,
   "tailnetHost": "",
   "servePortOffset": 10000,
