@@ -1,6 +1,6 @@
 [package]
 name = "pc-remote"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 authors = ["radu0120"]
 description = "PC Remote server: start/stop the PC's localhost apps and run power/quit scripts from the phone"

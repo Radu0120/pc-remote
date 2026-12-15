@@ -23,8 +23,8 @@ android {
         applicationId = "com.radu0120.pcremote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.0"   // keep in step with web/server/Cargo.toml; the release workflow checks the tag
+        versionCode = 4
+        versionName = "1.0.1"   // keep in step with web/server/Cargo.toml; the release workflow checks the tag
         buildConfigField("String", "DEFAULT_URL", "\"$defaultUrl\"")
     }
     signingConfigs {
