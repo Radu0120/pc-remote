@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#222225" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fcfaf5" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>PC Remote</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  /* Bookshelf look, same palette and fonts as the Android app (app/src/main/java/.../ui/Theme.kt, theme "rose"). */
+  @font-face { font-family: "Lora"; src: url("fonts/lora.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
+  @font-face { font-family: "Nunito Sans"; src: url("fonts/nunito_sans.ttf") format("truetype"); font-weight: 200 1000; font-display: swap; }
+  :root {
+    color-scheme: light;
+    --bg: #f3ede2; --card: #fcfaf5; --card2: #f6f0e5; --edge: #e7ddcc;
+    --text: #3a3128; --muted: #756857; --faint: #a39582; --head: #2f2720;
+    --accent: #8a4a52; --accent-ink: #fff; --accent-soft: rgba(138, 74, 82, .12);
+    --danger: #a3453d; --danger-soft: rgba(163, 69, 61, .12); --ok: #5e7f4f; --warn: #a9732a; --warn-soft: rgba(169, 115, 42, .12);
+    --shadow: 0 1px 2px rgba(60, 40, 20, .06), 0 4px 14px rgba(60, 40, 20, .06);
+    --cover-s: 22%; --cover-l: 36%;
+    --serif: "Lora", Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #19191b; --card: #222225; --card2: #29292d; --edge: #36363b;
+      --text: #e2e2e0; --muted: #9d9da3; --faint: #6c6c72; --head: #f0f0ee;
+      --accent: #d19ba4; --accent-ink: #26181b; --accent-soft: rgba(209, 155, 164, .14);
+      --danger: #e08a82; --danger-soft: rgba(224, 138, 130, .14); --ok: #9cc28a; --warn: #d9b26f; --warn-soft: rgba(217, 178, 111, .14);
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .28);
+      --cover-s: 14%; --cover-l: 30%;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; min-height: 100dvh; color: var(--text); background: var(--bg);
+    font: 15px/1.45 "Nunito Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+    padding: 0 0 calc(40px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 18px 16px 0; display: flex; flex-direction: column; gap: 22px; }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card { background: var(--card); border: 1px solid var(--edge); box-shadow: var(--shadow); }
+
+  /* app bar */
+  .appbar { position: sticky; top: 0; z-index: 6; background: var(--card); border-bottom: 1px solid var(--edge);
+            padding: max(10px, env(safe-area-inset-top)) 10px 10px 20px; }
+  .appbar-in { max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+  .brand { flex: 1; font: 600 22px/1.2 var(--serif); color: var(--head); }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+          background: var(--bg); color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .pill .d { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .pill.off .d { background: var(--danger); }
+  .icon-btn { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--muted); }
+  .icon-btn:hover { background: var(--card2); color: var(--text); }
+  .icon-btn[hidden] { display: none; }
+
+  /* host card */
+  .hero { border-radius: 18px; overflow: hidden; }
+  .hero-top { display: flex; align-items: center; gap: 14px; padding: 18px 20px 14px; }
+  .pc-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); flex: none; }
+  .pc-icon svg.i { width: 22px; height: 22px; }
+  .host { font: 600 24px/1.25 var(--serif); color: var(--head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .host-sub { font: italic 14px/1.3 var(--serif); color: var(--muted); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--edge); }
+  .stat { padding: 14px 20px; min-width: 0; }
+  .stat + .stat { border-left: 1px solid var(--edge); }
+  .stat .k { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .stat .v { font-size: 22px; font-weight: 800; color: var(--head); font-variant-numeric: tabular-nums; }
+  .stat .v.hot { color: var(--warn); }
+  .stat .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 4px; border-radius: 9px; background: var(--edge); margin-top: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width .5s ease; }
+  .bar.hot > i { background: var(--warn); }
+
+  /* banners */
+  .banner { display: none; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: 14px;
+            color: var(--danger); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+            position: sticky; top: 72px; z-index: 5; backdrop-filter: blur(8px); }
+  .banner.show { display: flex; }
+  .banner .t { font: 600 17px/1.3 var(--serif); } .banner .s { font-size: 13px; font-weight: 700; }
+  .banner .count { font-variant-numeric: tabular-nums; }
+  .banner button { margin-left: auto; padding: 8px 14px; border-radius: 10px; background: var(--danger); color: var(--card); font-weight: 700; font-size: 14px; }
+  .notice { display: none; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; background: var(--card2); border: 1px solid var(--edge); color: var(--muted); font-size: 14px; }
+  .notice.show { display: flex; }
+  .applink span { flex: 1; min-width: 0; }
+  .applink .x { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--muted); }
+  .applink .x:hover { color: var(--text); background: var(--card); }
+
+  /* sections */
+  section > h2 { margin: 0 2px 10px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .tiles { display: grid; gap: 12px; grid-template-columns: repeat(3, 1fr); }
+  .tiles.two { grid-template-columns: repeat(2, 1fr); }
+  .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; border-radius: 14px; text-align: left;
+          background: var(--card); border: 1px solid var(--edge); box-shadow: var(--shadow); transition: transform .12s ease, background .2s; min-width: 0; }
+  #power .tile { padding: 12px; }
+  #power .tile .lbl { font-size: 14px; }
+  .tile:active:not(:disabled) { transform: scale(.97); }
+  .tile:hover:not(:disabled) { background: var(--card2); }
+  .tile:disabled { opacity: .5; cursor: default; }
+  .tile .ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--card2); color: var(--text); }
+  .tile .lbl { font-weight: 800; color: var(--head); }
+  .tile .sub { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: -6px; }
+  .tile.danger .ic { color: var(--danger); background: var(--danger-soft); }
+  .tile.warn .ic { color: var(--warn); background: var(--warn-soft); }
+  .tile.calm .ic { color: var(--accent); background: var(--accent-soft); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--edge); flex: none; }
+  .dot.on { background: var(--ok); }
+
+  /* app list */
+  .group { margin-bottom: 14px; }
+  .group-name { margin: 0 2px 8px; font: italic 14px/1.3 var(--serif); color: var(--muted); }
+  .list { border-radius: 14px; background: var(--card); border: 1px solid var(--edge); box-shadow: var(--shadow); overflow: hidden; }
+  .row + .row { border-top: 1px solid var(--edge); }
+  .row-main { display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 16px; cursor: pointer; }
+  /* a little Bookshelf book cover: hue from the app id (--h, set by the script) */
+  .avatar { position: relative; width: 38px; height: 48px; border-radius: 3px 7px 7px 3px; display: grid; place-items: center; flex: none;
+            font: 600 19px/1 var(--serif); color: #f4efe6; background: hsl(var(--h, 20) var(--cover-s) var(--cover-l));
+            box-shadow: inset 3px 0 0 rgba(0, 0, 0, .22); }
+  .avatar .st { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; border-radius: 50%;
+                background: var(--edge); border: 2.5px solid var(--card); }
+  .running .avatar .st { background: var(--ok); }
+  .starting .avatar .st { background: var(--warn); animation: pulse .9s infinite alternate; }
+  .failed .avatar .st { background: var(--danger); }
+  @keyframes pulse { to { opacity: .35; } }
+  .row-text { min-width: 0; flex: 1; }
+  .row-name { font-weight: 800; color: var(--head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-desc { font-size: 13px; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row.failed .row-desc { color: var(--danger); }
+  .act { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 14px;
+         text-decoration: none; white-space: nowrap; flex: none; transition: transform .12s ease; border: 1px solid transparent; }
+  .act:active { transform: scale(.95); }
+  .act svg.i { width: 16px; height: 16px; }
+  .act.primary { background: var(--accent); color: var(--accent-ink); }
+  .act.soft { background: transparent; color: var(--text); border-color: var(--edge); }
+  .act.soft:hover { background: var(--card2); }
+  .act.dangerous { background: transparent; color: var(--danger); border-color: var(--edge); }
+  .act:disabled { opacity: .5; cursor: default; }
+  .chev { color: var(--muted); transition: transform .2s; }
+  .row.open .chev { transform: rotate(180deg); }
+  .row-more { display: none; padding: 0 16px 14px 68px; }
+  .row.open .row-more { display: block; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .fact { font-size: 12.5px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }
+  .more-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  pre.log { margin: 12px 0 0; max-height: 240px; overflow: auto; font: 11.5px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+            background: var(--card2); border: 1px solid var(--edge); border-radius: 10px; padding: 10px; white-space: pre-wrap; word-break: break-all; color: var(--muted); }
+  .spin { width: 15px; height: 15px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: rot .7s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  /* sheet */
+  .scrim { position: fixed; inset: 0; background: rgba(20, 14, 8, .45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; }
+  .scrim.show { opacity: 1; pointer-events: auto; }
+  .sheet { position: fixed; left: 50%; bottom: 0; width: min(560px, 100%); transform: translate(-50%, 105%); z-index: 21;
+           background: var(--card); border: 1px solid var(--edge); border-bottom: 0; border-radius: 20px 20px 0 0;
+           padding: 10px 20px calc(22px + env(safe-area-inset-bottom));
+           box-shadow: 0 -6px 30px rgba(0, 0, 0, .18); transition: transform .28s cubic-bezier(.2, .9, .3, 1), opacity .2s; }
+  .sheet.show { transform: translate(-50%, 0); }
+  @media (min-width: 640px) { .sheet { bottom: 50%; border-radius: 20px; border-bottom: 1px solid var(--edge); transform: translate(-50%, 60%) scale(.96); opacity: 0; pointer-events: none; }
+                              .sheet.show { transform: translate(-50%, 50%) scale(1); opacity: 1; pointer-events: auto; } }
+  .handle { width: 38px; height: 4px; border-radius: 9px; background: var(--edge); margin: 0 auto 18px; }
+  .sheet .ic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 14px; background: var(--accent-soft); color: var(--accent); }
+  .sheet .ic.danger { background: var(--danger-soft); color: var(--danger); }
+  .sheet .ic.warn { background: var(--warn-soft); color: var(--warn); }
+  .sheet .ic svg.i { width: 24px; height: 24px; }
+  .sheet h3 { margin: 0 0 6px; font: 600 22px/1.25 var(--serif); color: var(--head); }
+  .sheet p { margin: 0 0 20px; color: var(--muted); }
+  .sheet .btns { display: flex; flex-direction: column; gap: 10px; }
+  .big { position: relative; overflow: hidden; width: 100%; height: 50px; border-radius: 10px; font-weight: 800; font-size: 16px;
+         user-select: none; -webkit-user-select: none; touch-action: none; }
+  .big.go { color: var(--accent-ink); background: var(--accent); }
+  .big.go.danger { background: var(--danger); color: var(--card); }
+  .big.go.warn { background: var(--warn); color: var(--card); }
+  .big .fill { position: absolute; inset: 0; width: calc(var(--p, 0) * 100%); background: rgba(255, 255, 255, .28); }
+  .big span { position: relative; }
+  .big.cancel { background: transparent; border: 1px solid var(--edge); color: var(--text); }
+  .qr { width: 220px; height: 220px; margin: 4px auto 16px; padding: 10px; border-radius: 14px; background: #fff; border: 1px solid var(--edge); display: grid; place-items: center; }
+  .qr[hidden] { display: none; }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .sheet p.small { margin: -12px 0 20px; font-size: 12.5px; color: var(--muted); word-break: break-all; }
+
+  /* clickable stats → processes */
+  .stat.link { cursor: pointer; }
+  .stat.link:hover { background: var(--card2); }
+  .stat .k { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .stat .k svg.i { width: 16px; height: 16px; display: none; }
+  .stat.link .k svg.i { display: block; }
+
+  /* processes view: a full page over the main one */
+  .procs { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto; display: none; }
+  .procs.show { display: block; }
+  .procs .appbar { padding-left: 6px; }
+  .seg { display: flex; padding: 3px; border-radius: 999px; background: var(--bg); flex: none; }
+  .seg button { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); }
+  .sum { border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 6px; }
+  .sum .k { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .sum .v { font: 600 21px/1.3 var(--serif); color: var(--head); }
+  .sum p { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+  .sum b { color: var(--text); }
+  .prow { display: flex; align-items: center; gap: 12px; padding: 11px 16px; width: 100%; text-align: left; }
+  .prow + .prow { border-top: 1px solid var(--edge); }
+  .prow:not(:disabled):hover { background: var(--card2); }
+  .prow:disabled { cursor: default; }
+  .prow .pm { flex: 1; min-width: 0; }
+  .prow .pn { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--head); }
+  .prow .pn span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prow:disabled .pn { color: var(--muted); }
+  .prow .pn small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .prow .pn svg.i { width: 14px; height: 14px; color: var(--muted); }
+  .prow .ps { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prow .bar { margin-top: 6px; }
+  .prow:disabled .bar > i { background: color-mix(in srgb, var(--muted) 50%, transparent); }
+  .prow .pv { min-width: 64px; text-align: right; font-weight: 800; color: var(--head); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .empty.err { color: var(--danger); }
+
+  /* help sheet: title + X fixed, text scrolls */
+  .sheet-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .sheet-head h3 { flex: 1; margin: 0; }
+  .help-body { max-height: min(580px, 70dvh); overflow-y: auto; padding-bottom: 4px; }
+  .help-body h4 { margin: 16px 0 6px; font: 600 17px/1.3 var(--serif); color: var(--head); }
+  .help-body p { margin: 0 0 10px; color: var(--text); font-size: 14.5px; line-height: 1.45; }
+  .help-body pre { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--card2); font: 12px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--text); overflow-x: auto; }
+
+  /* toasts */
+  .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 30;
+            display: flex; flex-direction: column; gap: 8px; width: min(440px, calc(100% - 32px)); pointer-events: none; }
+  .toast { padding: 12px 16px; border-radius: 12px; background: var(--head); color: var(--bg); box-shadow: 0 6px 20px rgba(0, 0, 0, .2); font-size: 14px; font-weight: 600;
+           animation: tin .25s ease; display: flex; gap: 10px; align-items: flex-start; }
+  .toast.err { background: var(--danger); color: var(--card); }
+  .toast .tic { margin-top: 1px; }
+  @keyframes tin { from { opacity: 0; transform: translateY(10px); } }
+  @media (max-width: 440px) { .row-main { gap: 12px; padding: 12px 8px 12px 14px; } .act { padding: 8px 11px; } .row-more { padding-left: 14px; } .chev { width: 18px; height: 18px; } }
+  @media (max-width: 380px) { .tiles { gap: 8px; } .tile { padding: 12px; } .stat .v { font-size: 19px; } .stat { padding: 12px 14px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="i-discord" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h.01M17 21h4v-4"/></symbol>
+  <symbol id="i-steam" viewBox="0 0 24 24"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.69-7.26A4 4 0 0 0 17.32 5z"/></symbol>
+</svg>
+
+<header class="appbar"><div class="appbar-in">
+  <div class="brand">PC Remote</div>
+  <div class="pill" id="pill"><span class="d"></span><span id="pill-text">Connecting</span></div>
+  <button class="icon-btn" id="help-btn" title="How to add buttons" aria-label="How to add buttons"><svg class="i"><use href="#i-help"/></svg></button>
+  <button class="icon-btn" id="connect-btn" title="Connect a phone" aria-label="Connect a phone" hidden><svg class="i"><use href="#i-qr"/></svg></button>
+</div></header>
+
+<div class="wrap">
+  <div class="hero card">
+    <div class="hero-top">
+      <div class="pc-icon"><svg class="i"><use href="#i-pc"/></svg></div>
+      <div style="min-width:0"><div class="host" id="host">…</div><div class="host-sub" id="up">Waiting for the PC</div></div>
+    </div>
+    <div class="stats">
+      <div class="stat" id="cpu-stat"><div class="k">CPU<svg class="i"><use href="#i-chev-r"/></svg></div><div class="v" id="cpu">–</div><div class="s">&nbsp;</div><div class="bar" id="cpu-bar"><i></i></div></div>
+      <div class="stat" id="mem-stat"><div class="k">Memory<svg class="i"><use href="#i-chev-r"/></svg></div><div class="v" id="mem">–</div><div class="s" id="mem-s">&nbsp;</div><div class="bar" id="mem-bar"><i></i></div></div>
+    </div>
+  </div>
+
+  <div class="banner" id="banner">
+    <svg class="i"><use href="#i-power"/></svg>
+    <div><div class="t" id="banner-t">Shutting down</div><div class="s">in <span class="count" id="banner-c">1:00</span></div></div>
+    <button id="banner-cancel">Cancel</button>
+  </div>
+  <div class="notice" id="viewonly"><svg class="i"><use href="#i-eye"/></svg>View only. This device can't control the PC.</div>
+
+  <div class="notice applink" id="applink">
+    <span>Using the PC Remote app? Add this PC to it.</span>
+    <a class="act primary" id="applink-go" href="#">Open in PC Remote</a>
+    <button class="x" id="applink-x" aria-label="Dismiss"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+
+  <section id="power-sec" hidden><h2>Power</h2><div class="tiles" id="power"></div></section>
+  <section id="quit-sec" hidden><h2>Quit apps</h2><div class="tiles two" id="quit"></div></section>
+  <section id="cmd-sec" hidden><h2>Commands</h2><div class="tiles two" id="cmd"></div></section>
+  <section id="apps-sec" hidden><h2>Apps</h2><div id="apps"></div></section>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="handle"></div>
+  <div class="ic" id="sheet-ic"></div>
+  <h3 id="sheet-title"></h3>
+  <p id="sheet-hint"></p>
+  <div class="btns">
+    <button class="big go" id="sheet-go"><div class="fill"></div><span id="sheet-go-t"></span></button>
+    <button class="big cancel" id="sheet-cancel"><span>Cancel</span></button>
+  </div>
+</div>
+<div class="sheet" id="connect-sheet" role="dialog" aria-modal="true" aria-labelledby="connect-title">
+  <div class="handle"></div>
+  <h3 id="connect-title">Connect a phone</h3>
+  <div class="qr" id="connect-qr" hidden></div>
+  <p id="connect-hint"></p>
+  <p class="small" id="connect-url"></p>
+  <div class="btns"><button class="big cancel" id="connect-close"><span>Close</span></button></div>
+</div>
+<div class="procs" id="procs" role="dialog" aria-label="Processes">
+  <header class="appbar"><div class="appbar-in">
+    <button class="icon-btn" id="procs-back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button>
+    <div class="brand">Processes</div>
+    <div class="seg" id="procs-sort"><button data-sort="mem">Memory</button><button data-sort="cpu">CPU</button></div>
+  </div></header>
+  <div class="wrap" id="procs-body"></div>
+</div>
+<div class="sheet" id="help-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
+  <div class="handle"></div>
+  <div class="sheet-head"><h3 id="help-title">Adding buttons</h3>
+    <button class="icon-btn" id="help-close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="help-body">
+    <p>Every button and app here comes from one file on the PC: <b>web\config.json</b> in the pc-remote folder. Save the file and the new button shows up within a few seconds, here and in the app.</p>
+    <h4>1. Write the script</h4>
+    <p>Put a PowerShell script in the scripts folder, for example scripts\open-steam-library.ps1. Whatever it prints is shown as the message when it finishes.</p>
+    <h4>2. Add it to config.json</h4>
+    <p>Add an entry to the "actions" list:</p>
+<pre>{
+  "id": "steam-library",
+  "name": "Steam library",
+  "kind": "command",
+  "script": "open-steam-library.ps1",
+  "icon": "terminal",
+  "confirm": "tap"
+}</pre>
+    <p>"kind" picks the section: "power" (Power), "quit" (Quit apps), anything else (Commands). "confirm" is "tap" for a confirm sheet, "hold" for press-and-hold, or left out to run on the first tap. "args" adds fixed arguments, "hint" a line of text in the confirm sheet.</p>
+    <p>Icons: power, restart, lock, x, play, stop, terminal, discord, steam.</p>
+    <h4>Quitting an app</h4>
+    <p>No script needed: use quit-app.ps1 with the app's process name. "process" makes the tile show whether it is running.</p>
+<pre>{
+  "id": "quit-spotify",
+  "name": "Spotify",
+  "kind": "quit",
+  "script": "quit-app.ps1",
+  "args": ["-Name", "Spotify"],
+  "process": "Spotify.exe",
+  "icon": "x",
+  "confirm": "tap"
+}</pre>
+    <h4>Adding an app</h4>
+    <p>Apps go in the "apps" list with a port (an app counts as running while something listens there) and a start command. Every field and the safety rules are in the README. An app that should open from the phone ("remote": "serve") also needs the server restarted: run web\install-task.ps1.</p>
+    <h4>Or ask an agent</h4>
+    <p>An AI coding agent with access to the PC can do all of this: ask it to "add a PC Remote button that …". The rules are in the pc-remote folder's notes (CLAUDE.md files).</p>
+    <p>Only this PC and the phones listed in allowControl can use buttons; other devices see everything read-only.</p>
+  </div>
+</div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
+const icon = name => `<svg class="i"><use href="#i-${name}"/></svg>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toneOf = a => a.effect === 'shutdown' ? 'danger' : a.effect === 'restart' ? 'warn' : 'calm';
+
+let data = null, clockOffset = 0, timer = null, offline = false;
+const openRows = new Set(), logs = new Map(), busyApps = new Set();
+const sig = {};   // last rendered state per section: skip re-renders that would swap a node under the user's finger
+
+async function api(path, method = 'GET') {
+  const r = await fetch(path, { method, headers: method === 'POST' ? { 'X-PC-Remote': '1' } : {}, signal: AbortSignal.timeout(10000) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `${r.status} ${r.statusText}`);
+  return body;
+}
+
+function toast(msg, err = false) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (err ? ' err' : '');
+  t.innerHTML = `<span class="tic">${icon(err ? 'alert' : 'check')}</span><span></span>`;
+  t.lastChild.textContent = msg;
+  $('toasts').append(t);
+  setTimeout(() => t.remove(), err ? 6000 : 3500);
+}
+
+// ---------- header ----------
+function fmtUp(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+function renderHeader() {
+  $('pill').classList.toggle('off', offline);
+  if (offline) { $('pill-text').textContent = 'Unreachable'; return; }
+  const s = data.system;
+  $('host').textContent = s.host;
+  $('pill-text').textContent = 'Online';
+  $('cpu').textContent = s.cpu == null ? '–' : `${s.cpu}%`;
+  $('cpu-bar').firstChild.style.width = `${s.cpu ?? 0}%`;
+  $('cpu-bar').classList.toggle('hot', s.cpu > 85);
+  $('cpu').classList.toggle('hot', s.cpu > 85);
+  const used = s.memUsed / 2 ** 30, total = s.memTotal / 2 ** 30, pct = s.memUsed / s.memTotal * 100;
+  $('mem').textContent = `${Math.round(pct)}%`;
+  $('mem-s').textContent = `${used.toFixed(1)} of ${total.toFixed(1)} GB`;
+  $('mem').classList.toggle('hot', pct > 90);
+  $('mem-bar').firstChild.style.width = `${pct}%`;
+  $('mem-bar').classList.toggle('hot', pct > 90);
+  $('up').textContent = `Up ${fmtUp(s.uptimeSec)}`;
+  $('viewonly').classList.toggle('show', !data.canControl);
+  for (const id of ['cpu-stat', 'mem-stat']) $(id).classList.toggle('link', !!data.canControl);
+}
+
+// ---------- pending shutdown ----------
+function tickBanner() {
+  const p = data?.pending;
+  $('banner').classList.toggle('show', !!p && !offline);
+  if (!p) return;
+  const left = Math.max(0, Math.round((p.at - (Date.now() + clockOffset)) / 1000));
+  $('banner-t').textContent = p.kind === 'restart' ? 'Restarting' : 'Shutting down';
+  $('banner-c').textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'now';
+  $('banner-cancel').style.display = data.canControl ? '' : 'none';
+}
+setInterval(tickBanner, 1000);
+$('banner-cancel').onclick = () => runAction('cancel-shutdown');
+
+// ---------- actions ----------
+function renderActions() {
+  const can = data.canControl;
+  const acts = data.actions.filter(a => a.id !== 'cancel-shutdown');
+  const key = JSON.stringify([can, acts, !!data.pending]);
+  if (sig.actions === key) return;
+  sig.actions = key;
+  const power = acts.filter(a => a.kind === 'power'), quit = acts.filter(a => a.kind === 'quit');
+  const cmd = acts.filter(a => a.kind !== 'power' && a.kind !== 'quit');   // any other kind: a plain command button
+  $('power-sec').hidden = !(can && power.length);
+  $('quit-sec').hidden = !(can && quit.length);
+  $('cmd-sec').hidden = !(can && cmd.length);
+  $('cmd').innerHTML = cmd.map(a => `
+    <button class="tile" data-action="${esc(a.id)}" ${a.busy ? 'disabled' : ''}>
+      <span class="ic">${a.busy ? '<span class="spin"></span>' : icon(a.icon)}</span><span class="lbl">${esc(a.name)}</span>
+    </button>`).join('');
+  $('power').innerHTML = power.map(a => `
+    <button class="tile ${toneOf(a)}" data-action="${esc(a.id)}" ${a.busy || (a.effect && data.pending) ? 'disabled' : ''}>
+      <span class="ic">${a.busy ? '<span class="spin"></span>' : icon(a.icon)}</span><span class="lbl">${esc(a.name)}</span>
+    </button>`).join('');
+  $('quit').innerHTML = quit.map(a => `
+    <button class="tile" data-action="${esc(a.id)}" ${a.busy || a.running === false ? 'disabled' : ''}>
+      <span class="ic">${a.busy ? '<span class="spin"></span>' : icon(a.icon)}</span>
+      <span class="lbl">Quit ${esc(a.name)}</span>
+      <span class="sub"><span class="dot ${a.running ? 'on' : ''}"></span>${a.busy ? 'Quitting…' : a.running ? 'Running' : 'Not running'}</span>
+    </button>`).join('');
+  for (const b of document.querySelectorAll('[data-action]')) b.onclick = () => askAction(b.dataset.action);
+}
+
+function askAction(id) {
+  const a = data.actions.find(x => x.id === id);
+  if (!a) return;
+  if (!a.confirm) return runAction(id);
+  const verb = a.kind === 'quit' ? `Quit ${a.name}` : a.name;
+  openSheet({
+    icon: a.icon, tone: a.kind === 'power' ? toneOf(a) : '', title: a.kind === 'power' ? `${verb} the PC?` : `${verb}?`,
+    hint: a.hint, label: a.confirm === 'hold' ? `Hold to ${verb.toLowerCase()}` : verb, hold: a.confirm === 'hold',
+    go: () => runAction(id),
+  });
+}
+
+async function runAction(id) {
+  const a = data.actions.find(x => x.id === id);
+  a.busy = true; sig.actions = null; renderActions();
+  try { const r = await api(`/api/actions/${id}`, 'POST'); toast(r.output || 'Done'); }
+  catch (e) { toast(e.message, true); }
+  refresh();
+}
+
+// ---------- apps ----------
+const urlFor = a => local ? a.localUrl : a.remoteUrl;
+// Hue of the app's little book cover; same hash as the Android app's coverColor().
+function hue(id) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
+
+function renderApps() {
+  const key = JSON.stringify([data.canControl, data.apps, [...openRows], [...busyApps], [...logs]]);
+  if (sig.apps === key) return;
+  sig.apps = key;
+  $('apps-sec').hidden = false;
+  const groups = new Map();
+  for (const a of data.apps) { if (!groups.has(a.group)) groups.set(a.group, []); groups.get(a.group).push(a); }
+  $('apps').innerHTML = [...groups].map(([g, apps]) => `
+    <div class="group"><div class="group-name">${esc(g)}</div><div class="list">${apps.map(appRow).join('')}</div></div>`).join('');
+  for (const p of document.querySelectorAll('pre.log')) p.scrollTop = p.scrollHeight;
+  for (const r of document.querySelectorAll('.row-main')) r.onclick = e => {
+    if (e.target.closest('.act')) return;
+    const id = r.parentElement.dataset.id;
+    openRows.has(id) ? openRows.delete(id) : openRows.add(id);
+    renderApps();
+  };
+  for (const b of document.querySelectorAll('[data-app-act]')) b.onclick = () => appAct(b.dataset.id, b.dataset.appAct);
+}
+
+function appRow(a) {
+  const url = urlFor(a), can = data.canControl, busy = busyApps.has(a.id);
+  const label = { running: 'Running', starting: 'Starting…', failed: 'Failed to start', stopped: 'Stopped' }[a.state];
+  let primary = '', primaryIsOpen = false;
+  if (busy || a.state === 'starting') primary = `<span class="act soft"><span class="spin"></span></span>`;
+  else if (a.state === 'running' && url) { primary = `<a class="act primary" href="${esc(url)}" target="_blank" rel="noopener">Open ${icon('open')}</a>`; primaryIsOpen = true; }
+  else if (a.state !== 'running' && a.canStart && can) primary = `<button class="act soft" data-id="${a.id}" data-app-act="start">${icon('play')} Start</button>`;
+  const open = openRows.has(a.id) || a.state === 'failed';
+  const facts = [label, `port ${a.port}`, ...a.processes, url ? (local ? 'localhost' : 'reachable here') : 'PC only'];
+  const more = [];
+  if (can && a.canStop && a.state !== 'stopped') more.push(`<button class="act dangerous" data-id="${a.id}" data-app-act="stop" ${busy ? 'disabled' : ''}>${icon('stop')} Stop</button>`);
+  if (a.canStart) more.push(`<button class="act soft" data-id="${a.id}" data-app-act="log">${icon('log')} ${logs.has(a.id) ? 'Hide log' : 'Log'}</button>`);
+  return `
+    <div class="row ${a.state}${open ? ' open' : ''}" data-id="${a.id}">
+      <div class="row-main">
+        <div class="avatar" style="--h:${hue(a.id)}">${esc(a.name[0])}<span class="st"></span></div>
+        <div class="row-text"><div class="row-name">${esc(a.name)}</div><div class="row-desc">${esc(a.state === 'failed' ? label : a.state === 'starting' ? label : a.description)}</div></div>
+        ${primary}
+        <svg class="i chev"><use href="#i-chev"/></svg>
+      </div>
+      <div class="row-more">
+        <div class="facts">${facts.map(f => `<span class="fact">${esc(f)}</span>`).join('')}</div>
+        ${more.length ? `<div class="more-actions">${more.join('')}</div>` : ''}
+        ${logs.has(a.id) ? `<pre class="log">${esc(logs.get(a.id) || '(empty)')}</pre>` : ''}
+      </div>
+    </div>`;
+}
+
+async function appAct(id, act) {
+  const a = data.apps.find(x => x.id === id);
+  if (act === 'log') {
+    if (logs.has(id)) logs.delete(id); else { logs.set(id, '…'); openRows.add(id); await loadLog(id); }
+    return renderApps();
+  }
+  if (act === 'stop') {
+    return openSheet({ icon: 'stop', tone: 'danger', title: `Stop ${a.name}?`, hint: 'Closes the app and anything it started.',
+                       label: `Stop ${a.name}`, go: () => doApp(id, 'stop') });
+  }
+  doApp(id, act);
+}
+async function doApp(id, act) {
+  busyApps.add(id); renderApps();
+  try { await api(`/api/apps/${id}/${act}`, 'POST'); if (act === 'stop') toast(`${data.apps.find(x => x.id === id).name} stopped`); }
+  catch (e) { toast(e.message, true); }
+  busyApps.delete(id); refresh();
+}
+async function loadLog(id) {
+  try { logs.set(id, (await api(`/api/apps/${id}/log`)).log); } catch (e) { logs.set(id, e.message); }
+}
+
+// ---------- sheet (tap or press-and-hold to confirm) ----------
+let sheetGo = null, holdRaf = 0;
+const goBtn = $('sheet-go');
+function openSheet({ icon: ic, tone = '', title, hint, label, hold = false, go }) {
+  $('sheet-ic').innerHTML = icon(ic);
+  $('sheet-ic').className = `ic ${tone === 'calm' ? '' : tone}`;
+  $('sheet-title').textContent = title;
+  $('sheet-hint').textContent = hint || '';
+  $('sheet-go-t').textContent = label;
+  goBtn.className = `big go ${tone === 'calm' ? '' : tone}`;
+  goBtn.dataset.hold = hold ? '1' : '';
+  sheetGo = go;
+  $('scrim').classList.add('show'); $('sheet').classList.add('show');
+}
+function closeSheet() {
+  $('scrim').classList.remove('show'); $('sheet').classList.remove('show'); $('connect-sheet').classList.remove('show'); $('help-sheet').classList.remove('show');
+  cancelAnimationFrame(holdRaf); goBtn.style.setProperty('--p', 0); sheetGo = null;
+}
+$('scrim').onclick = closeSheet;
+$('sheet-cancel').onclick = closeSheet;
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('scrim').classList.contains('show')) closeSheet(); else if (procsOpen) history.back(); });
+goBtn.addEventListener('click', () => { if (!goBtn.dataset.hold && sheetGo) { const f = sheetGo; closeSheet(); f(); } });
+goBtn.addEventListener('pointerdown', e => {
+  if (!goBtn.dataset.hold) return;
+  e.preventDefault();
+  goBtn.setPointerCapture(e.pointerId);
+  const t0 = performance.now(), HOLD = 1200;
+  const step = now => {
+    const p = Math.min(1, (now - t0) / HOLD);
+    goBtn.style.setProperty('--p', p);
+    if (p < 1) { holdRaf = requestAnimationFrame(step); return; }
+    navigator.vibrate?.(40);
+    const f = sheetGo; closeSheet(); f?.();
+  };
+  holdRaf = requestAnimationFrame(step);
+});
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) goBtn.addEventListener(ev, () => {
+  if (!goBtn.dataset.hold) return;
+  cancelAnimationFrame(holdRaf); goBtn.style.setProperty('--p', 0);
+});
+goBtn.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- connect a phone (PC browser) / open in the Android app (phone browser) ----------
+const ANDROID = /Android/i.test(navigator.userAgent);
+$('connect-btn').hidden = ANDROID;
+$('connect-btn').onclick = async () => {
+  $('connect-qr').hidden = true; $('connect-url').textContent = ''; $('connect-hint').textContent = 'Loading…';
+  $('scrim').classList.add('show'); $('connect-sheet').classList.add('show');
+  try {
+    const c = await api('/api/connect');
+    $('connect-qr').innerHTML = c.svg;   // trusted server output
+    $('connect-qr').hidden = false;
+    $('connect-hint').textContent = 'On the phone (with Tailscale on), scan this with the camera. It opens this page; tap “Open in PC Remote” there to add this PC to the app.';
+    $('connect-url').textContent = c.url;
+  } catch (e) { $('connect-hint').textContent = e.message; }
+};
+$('connect-close').onclick = closeSheet;
+
+const appLinkHidden = () => { try { return !!localStorage.getItem('pcr-hide-app-banner'); } catch { return false; } };
+function renderAppLink() {
+  const off = !ANDROID || ['127.0.0.1', 'localhost'].includes(location.hostname) || appLinkHidden();
+  $('applink').classList.toggle('show', !off);
+  if (off) return;
+  const name = data?.system?.host || location.hostname;
+  $('applink-go').href = `intent://add?url=${encodeURIComponent(location.origin + '/')}&name=${encodeURIComponent(name)}#Intent;scheme=pcremote;package=com.radu0120.pcremote;end`;
+}
+$('applink-x').onclick = () => { try { localStorage.setItem('pcr-hide-app-banner', '1'); } catch {} renderAppLink(); };
+renderAppLink();
+
+// ---------- help ----------
+$('help-btn').onclick = () => { $('scrim').classList.add('show'); $('help-sheet').classList.add('show'); };
+$('help-close').onclick = closeSheet;
+
+// ---------- processes (same as the app's Processes view; server rules in web/CLAUDE.md "Processes") ----------
+let procsOpen = false, procSort = 'mem', procs = null, procsErr = null, procTimer = 0;
+const quitting = new Set();
+const fmtBytes = b => b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.round(b / 2 ** 20)} MB`;
+function openProcs(sort) {
+  if (!data?.canControl || offline) return;
+  procSort = sort; procsOpen = true; procs = null; procsErr = null;
+  history.pushState({ procs: 1 }, '', '#processes');   // phone Back closes it
+  $('procs').classList.add('show'); document.body.style.overflow = 'hidden';
+  renderProcs(); pollProcs();
+}
+function closeProcs() {
+  procsOpen = false; clearTimeout(procTimer);
+  $('procs').classList.remove('show'); document.body.style.overflow = '';
+}
+window.addEventListener('popstate', () => { if (procsOpen) { closeSheet(); closeProcs(); } });
+if (location.hash === '#processes') history.replaceState(null, '', location.pathname);
+async function pollProcs() {
+  clearTimeout(procTimer);
+  if (!procsOpen) return;
+  try { procs = await api('/api/processes'); procsErr = null; } catch (e) { procsErr = e.message || "Can't load processes"; }
+  if (!procsOpen) return;
+  renderProcs();
+  procTimer = setTimeout(pollProcs, document.hidden ? 30000 : 2500);
+}
+function renderProcs() {
+  for (const b of $('procs-sort').children) b.classList.toggle('on', b.dataset.sort === procSort);
+  const body = $('procs-body');
+  if (!procs) { body.innerHTML = procsErr ? `<div class="empty err">${esc(procsErr)}</div>` : `<div class="empty"><span class="spin" style="display:inline-block"></span></div>`; return; }
+  // Groups the server can't read (services, other users) have no numbers: counted in the summary instead.
+  const readable = procs.processes.filter(r => r.mem != null);
+  const cpu = procSort === 'cpu';
+  const rows = readable.sort((a, b) => cpu ? (b.cpu ?? 0) - (a.cpu ?? 0) : b.mem - a.mem);
+  const max = cpu ? Math.max(rows[0]?.cpu ?? 0, 1) : (rows[0]?.mem || 1);
+  const listed = readable.reduce((t, r) => t + r.mem, 0);
+  const other = Math.max(procs.memUsed - listed, 0);
+  const hidden = procs.processes.length - readable.length;
+  body.innerHTML = `
+    <div class="sum card"><div class="k">Memory in use</div>
+      <div class="v">${fmtBytes(procs.memUsed)} of ${fmtBytes(procs.memTotal)}</div>
+      <div class="bar"><i style="width:${procs.memUsed / procs.memTotal * 100}%"></i></div>
+      <p><b>${fmtBytes(listed)}</b> by the programs below. The other <b>${fmtBytes(other)}</b> is Windows itself (kernel, drivers, compressed memory), shared memory, and ${hidden} services or other users' programs PC Remote can't look into.</p></div>
+    <section><h2>${cpu ? 'By CPU, last few seconds' : 'By memory'}</h2><div class="list">${rows.map(r => {
+      const name = r.name.replace(/\.exe$/i, ''), v = cpu ? (r.cpu ?? 0) : r.mem, q = quitting.has(r.name);
+      const sub = [cpu ? fmtBytes(r.mem) : r.cpu != null ? `CPU ${r.cpu.toFixed(1)}%` : null, r.why].filter(Boolean).join(' · ');
+      return `<button class="prow" data-name="${esc(r.name)}" data-count="${r.count}" ${r.canQuit && !q ? '' : 'disabled'} ${r.why ? `title="${esc(r.why)}"` : ''}>
+        <div class="pm"><div class="pn"><span>${esc(name)}</span>${r.count > 1 ? `<small>×${r.count}</small>` : ''}${r.canQuit ? '' : icon('shield')}</div>
+          <div class="ps">${esc(sub) || '&nbsp;'}</div><div class="bar"><i style="width:${v / max * 100}%"></i></div></div>
+        <div class="pv">${q ? '<span class="spin" style="display:inline-block"></span>' : cpu ? `${(r.cpu ?? 0).toFixed(1)}%` : fmtBytes(r.mem)}</div></button>`;
+    }).join('')}</div></section>`;
+}
+$('procs-body').onclick = e => {
+  const b = e.target.closest('.prow'); if (!b || b.disabled) return;
+  const full = b.dataset.name, name = full.replace(/\.exe$/i, ''), n = +b.dataset.count;
+  openSheet({ icon: 'x', tone: 'danger', title: `Quit ${name}?`, label: `Quit ${name}`,
+    hint: `Asks ${n === 1 ? 'it' : `its ${n} processes`} to close, then force-quits whatever is left after 8 seconds. Unsaved work in it may be lost.`,
+    go: () => quitProc(full) });
+};
+async function quitProc(name) {
+  quitting.add(name); renderProcs();
+  try { const r = await api(`/api/processes/quit?name=${encodeURIComponent(name)}`, 'POST'); toast(r.output || `${name} quit`); }
+  catch (e) { toast(e.message, true); }
+  quitting.delete(name);
+  pollProcs(); refresh();
+}
+$('procs-sort').onclick = e => { const s = e.target.dataset?.sort; if (s) { procSort = s; renderProcs(); } };
+$('procs-back').onclick = () => history.back();
+$('cpu-stat').onclick = () => openProcs('cpu');
+$('mem-stat').onclick = () => openProcs('mem');
+
+// ---------- loop ----------
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    data = await api('/api/state');
+    clockOffset = data.serverTime - Date.now();
+    offline = false;
+    for (const id of logs.keys()) await loadLog(id);
+    renderHeader(); renderActions(); renderApps(); renderAppLink();
+  } catch {
+    offline = true;
+    if (data) renderHeader();
+  }
+  tickBanner();
+  const fast = data?.apps.some(a => a.state === 'starting') || data?.actions.some(a => a.busy);
+  timer = setTimeout(refresh, document.hidden ? 30000 : fast ? 1500 : 4000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+refresh();
+</script>
+</body>
+</html>

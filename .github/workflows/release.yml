@@ -1,0 +1,83 @@
+# Push a tag like v1.0.0 to build the Windows zip and the Android APK and attach both to a GitHub release.
+# The tag must match web/server/Cargo.toml's version and app/build.gradle.kts's versionName.
+# APK signing secrets (optional; without them the APK is signed with a throwaway debug key, so it can't be
+# updated by later releases): PCR_KEYSTORE_B64 (base64 of the .jks), PCR_KEYSTORE_PASSWORD, PCR_KEY_ALIAS, PCR_KEY_PASSWORD.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check versions match the tag
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          $cargo = (Select-String -Path web/server/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $app = (Select-String -Path app/build.gradle.kts -Pattern 'versionName = "(.+?)"').Matches[0].Groups[1].Value
+          if ($cargo -ne $v -or $app -ne $v) { throw "tag $v, Cargo.toml $cargo, build.gradle.kts $app" }
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the server
+        run: cargo build --release --locked
+        working-directory: web/server
+      - name: Make the zip
+        shell: pwsh
+        run: |
+          $d = "pc-remote"
+          New-Item -ItemType Directory "$d/web" | Out-Null
+          Copy-Item install.ps1, README.md, LICENSE $d
+          Copy-Item scripts $d -Recurse
+          Copy-Item web/public "$d/web" -Recurse
+          Copy-Item web/config.example.json, web/install-task.ps1 "$d/web"
+          Copy-Item web/server/target/release/pc-remote.exe "$d/web"
+          Compress-Archive $d "pc-remote-${{ github.ref_name }}-windows.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: '*.zip' }
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: android-actions/setup-android@v3
+      - name: SDK platform 37.1
+        run: sdkmanager "platforms;android-37.1"
+      - name: Build the APK
+        working-directory: app
+        env:
+          KEYSTORE_B64: ${{ secrets.PCR_KEYSTORE_B64 }}
+          PCR_KEYSTORE_PASSWORD: ${{ secrets.PCR_KEYSTORE_PASSWORD }}
+          PCR_KEY_ALIAS: ${{ secrets.PCR_KEY_ALIAS }}
+          PCR_KEY_PASSWORD: ${{ secrets.PCR_KEY_PASSWORD }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export PCR_KEYSTORE="$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::No signing secrets: the APK is signed with a debug key"
+          fi
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp build/outputs/apk/release/pc-remote-release.apk "../pc-remote-${{ github.ref_name }}.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: '*.apk' }
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            *.zip
+            *.apk
+          generate_release_notes: true

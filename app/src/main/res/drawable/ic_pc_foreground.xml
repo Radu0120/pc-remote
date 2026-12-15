@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bookshelf style: flat paper-coloured shapes on the rose square (like its cream book), the power sign cut
+     in rose. Kept inside the 66dp safe zone (21..87) of the 108dp adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- screen -->
+    <path android:fillColor="#FFFCFAF5" android:pathData="M34,31h40a6,6 0 0 1 6,6v26a6,6 0 0 1 -6,6h-40a6,6 0 0 1 -6,-6v-26a6,6 0 0 1 6,-6z"/>
+    <!-- neck and foot -->
+    <path android:fillColor="#FFFCFAF5" android:pathData="M50,68h8v8h-8z M42,74.5h24a2.75,2.75 0 0 1 0,5.5h-24a2.75,2.75 0 0 1 0,-5.5z"/>
+    <!-- power sign -->
+    <path android:strokeColor="#FF8A4A52" android:strokeWidth="3.4" android:strokeLineCap="round"
+        android:pathData="M54,40.5V49.5 M60.5,44A9,9 0 1 1 47.5,44"/>
+</vector>

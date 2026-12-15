@@ -1,0 +1,32 @@
+[package]
+name = "pc-remote"
+version = "1.0.0"
+edition = "2024"
+authors = ["radu0120"]
+description = "PC Remote server: start/stop the PC's localhost apps and run power/quit scripts from the phone"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "time", "fs", "sync"] }
+url = "2"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_Networking_WinSock",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_ProcessStatus",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# No panic = "abort": a panicking request task must not take the whole server down.

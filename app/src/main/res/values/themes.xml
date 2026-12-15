@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#FFF3EDE2</color>
+    <!-- Launch: plain page colour, no icon flash, then the Compose theme takes over. -->
+    <style name="Theme.PcRemote.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bg</item>
+        <item name="postSplashScreenTheme">@style/Theme.PcRemote</item>
+    </style>
+    <style name="Theme.PcRemote" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+</resources>

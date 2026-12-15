@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- Same as the Android icon (app/src/main/res/drawable/ic_pc_foreground.xml): Bookshelf rose, cream monitor. -->
+  <rect width="108" height="108" fill="#8a4a52"/>
+  <path fill="#fcfaf5" d="M34,31h40a6,6 0 0 1 6,6v26a6,6 0 0 1 -6,6h-40a6,6 0 0 1 -6,-6v-26a6,6 0 0 1 6,-6z M50,68h8v8h-8z M42,74.5h24a2.75,2.75 0 0 1 0,5.5h-24a2.75,2.75 0 0 1 0,-5.5z"/>
+  <path fill="none" stroke="#8a4a52" stroke-width="3.4" stroke-linecap="round" d="M54,40.5V49.5 M60.5,44A9,9 0 1 1 47.5,44"/>
+</svg>

@@ -1,0 +1,73 @@
+{
+  "port": 7070,
+  "tailnetHost": "",
+  "servePortOffset": 10000,
+  "allowControl": [],
+  "apps": [],
+  "actions": [
+    {
+      "id": "shutdown",
+      "name": "Shut down",
+      "kind": "power",
+      "icon": "power",
+      "script": "shutdown-pc.ps1",
+      "confirm": "hold",
+      "effect": "shutdown",
+      "delaySeconds": 60,
+      "hint": "Shuts down in 60 s; you can cancel until then. Unsaved work is lost. No way to turn it back on from the phone."
+    },
+    {
+      "id": "restart",
+      "name": "Restart",
+      "kind": "power",
+      "icon": "restart",
+      "script": "shutdown-pc.ps1",
+      "args": [
+        "-Restart"
+      ],
+      "confirm": "hold",
+      "effect": "restart",
+      "delaySeconds": 60,
+      "hint": "Restarts in 60 s; you can cancel until then. This page is back once Windows has logged in."
+    },
+    {
+      "id": "cancel-shutdown",
+      "name": "Cancel",
+      "kind": "power",
+      "icon": "x",
+      "script": "shutdown-pc.ps1",
+      "args": [
+        "-Cancel"
+      ],
+      "effect": "cancel"
+    },
+    {
+      "id": "lock",
+      "name": "Lock",
+      "kind": "power",
+      "icon": "lock",
+      "script": "lock-pc.ps1",
+      "hint": "Same as Win+L. Apps keep running."
+    },
+    {
+      "id": "quit-discord",
+      "name": "Discord",
+      "kind": "quit",
+      "icon": "discord",
+      "script": "quit-discord.ps1",
+      "confirm": "tap",
+      "process": "Discord.exe",
+      "hint": "Quits Discord completely, tray icon included."
+    },
+    {
+      "id": "quit-steam",
+      "name": "Steam",
+      "kind": "quit",
+      "icon": "steam",
+      "script": "quit-steam.ps1",
+      "confirm": "tap",
+      "process": "steam.exe",
+      "hint": "Quits Steam cleanly (cloud saves sync). A running game closes with it."
+    }
+  ]
+}
